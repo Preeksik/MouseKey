@@ -1,5 +1,5 @@
-﻿// MyszZKlawiatury - sterowanie myszą z klawiatury, włączane automatycznie po odłączeniu myszy.
-// Zgodne z C# 5 / .NET Framework 4.x, więc skompiluje je kompilator wbudowany w Windows (kompiluj.bat).
+﻿// MouseKey - control the mouse from the keyboard, enabled automatically when no mouse is connected.
+// Sticks to C# 5 / .NET Framework 4.x so the compiler built into Windows can build it (build.bat).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,11 +13,11 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using Timer = System.Windows.Forms.Timer;
 
-[assembly: AssemblyTitle("Mysz z klawiatury")]
-[assembly: AssemblyProduct("Mysz z klawiatury")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyTitle("MouseKey")]
+[assembly: AssemblyProduct("MouseKey")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
-namespace MyszZKlawiatury
+namespace MouseKey
 {
     enum Act { Up, Down, Left, Right, LeftClick, RightClick, MiddleClick, ScrollUp, ScrollDown }
 
@@ -66,23 +66,23 @@ namespace MyszZKlawiatury
         [DllImport("hid.dll")] public static extern bool HidD_GetProductString(IntPtr h, byte[] buf, int len);
     }
 
-    // ---------------------------------------------------------------- nazwy klawiszy
+    // ---------------------------------------------------------------- key names
     static class KeyNames
     {
         static readonly Dictionary<int, string> Names = new Dictionary<int, string>
         {
-            {0x08,"Backspace"},{0x09,"Tab"},{0x0D,"Enter"},{0x13,"Pause"},{0x14,"Caps Lock"},{0x1B,"Esc"},{0x20,"Spacja"},
+            {0x08,"Backspace"},{0x09,"Tab"},{0x0D,"Enter"},{0x13,"Pause"},{0x14,"Caps Lock"},{0x1B,"Esc"},{0x20,"Space"},
             {0x21,"Page Up"},{0x22,"Page Down"},{0x23,"End"},{0x24,"Home"},
-            {0x25,"Strzałka w lewo"},{0x26,"Strzałka w górę"},{0x27,"Strzałka w prawo"},{0x28,"Strzałka w dół"},
-            {0x2C,"Print Screen"},{0x2D,"Insert"},{0x2E,"Delete"},{0x5B,"Lewy Win"},{0x5C,"Prawy Win"},{0x5D,"Menu"},
-            {0x6A,"Num *"},{0x6B,"Num +"},{0x6D,"Num -"},{0x6E,"Num ,"},{0x6F,"Num /"},{0x90,"Num Lock"},{0x91,"Scroll Lock"},
-            {0xA0,"Lewy Shift"},{0xA1,"Prawy Shift"},{0xA2,"Lewy Ctrl"},{0xA3,"Prawy Ctrl"},{0xA4,"Lewy Alt"},{0xA5,"Prawy Alt"}
+            {0x25,"Left Arrow"},{0x26,"Up Arrow"},{0x27,"Right Arrow"},{0x28,"Down Arrow"},
+            {0x2C,"Print Screen"},{0x2D,"Insert"},{0x2E,"Delete"},{0x5B,"Left Win"},{0x5C,"Right Win"},{0x5D,"Menu"},
+            {0x6A,"Num *"},{0x6B,"Num +"},{0x6D,"Num -"},{0x6E,"Num ."},{0x6F,"Num /"},{0x90,"Num Lock"},{0x91,"Scroll Lock"},
+            {0xA0,"Left Shift"},{0xA1,"Right Shift"},{0xA2,"Left Ctrl"},{0xA3,"Right Ctrl"},{0xA4,"Left Alt"},{0xA5,"Right Alt"}
         };
 
         public static string Get(int vk)
         {
             string s;
-            if (vk == 0) return "(brak)";
+            if (vk == 0) return "(none)";
             if (Names.TryGetValue(vk, out s)) return s;
             if (vk >= 0x60 && vk <= 0x69) return "Num " + (vk - 0x60);
             if (vk >= 0x70 && vk <= 0x87) return "F" + (vk - 0x6F);
@@ -98,13 +98,13 @@ namespace MyszZKlawiatury
         }
     }
 
-    // ---------------------------------------------------------------- ustawienia
+    // ---------------------------------------------------------------- settings
     class Settings
     {
         public Dictionary<Act, int> Keys = new Dictionary<Act, int>();
-        public int ToggleMods, ToggleKey, Speed;   // mody: 1 Ctrl, 2 Alt, 4 Shift, 8 Win
+        public int ToggleMods, ToggleKey, Speed;   // mods: 1 Ctrl, 2 Alt, 4 Shift, 8 Win
         public bool Auto;
-        // wybór użytkownika na liście urządzeń: odznaczone / zaznaczone ręcznie
+        // user's choices in the device list: unticked / ticked by hand
         public HashSet<string> Ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Accepted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -115,14 +115,14 @@ namespace MyszZKlawiatury
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string RunName = "MyszZKlawiatury";
+        const string RunName = "MouseKey";
 
         static string FilePath
         {
             get
             {
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                                    "MyszZKlawiatury", "ustawienia.ini");
+                                    "MouseKey", "settings.ini");
             }
         }
 
@@ -132,8 +132,8 @@ namespace MyszZKlawiatury
         {
             ToggleMods = 1 | 2; ToggleKey = 'M';
             Keys[Act.Up] = 0x26; Keys[Act.Down] = 0x28; Keys[Act.Left] = 0x25; Keys[Act.Right] = 0x27;
-            Keys[Act.LeftClick] = 0x14;   // Caps Lock
-            Keys[Act.RightClick] = 0xA1;  // prawy Shift
+            Keys[Act.LeftClick] = 0xA3;   // Right Ctrl
+            Keys[Act.RightClick] = 0xA1;  // Right Shift
             Keys[Act.MiddleClick] = 0;
             Keys[Act.ScrollUp] = 0x21; Keys[Act.ScrollDown] = 0x22;
         }
@@ -178,7 +178,7 @@ namespace MyszZKlawiatury
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 File.WriteAllLines(FilePath, l.ToArray());
             }
-            catch (Exception e) { MessageBox.Show("Nie udało się zapisać ustawień: " + e.Message, "Mysz z klawiatury"); }
+            catch (Exception e) { MessageBox.Show("Could not save settings: " + e.Message, "MouseKey"); }
         }
 
         public static bool Autostart
@@ -192,19 +192,19 @@ namespace MyszZKlawiatury
             {
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
-                    if (value) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --zasobnik");
+                    if (value) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --tray");
                     else k.DeleteValue(RunName, false);
                 }
             }
         }
     }
 
-    // ---------------------------------------------------------------- wykrywanie myszy
+    // ---------------------------------------------------------------- mouse detection
     class MouseDevice
     {
         public string Id, Name;
 
-        // Klawiatury gamingowe często zgłaszają się w systemie także jako mysz. Poznajemy je po nazwie.
+        // Gaming keyboards often also register as a mouse. We recognize them by name.
         public bool LooksLikeKeyboard
         {
             get
@@ -220,7 +220,7 @@ namespace MyszZKlawiatury
     {
         static readonly Dictionary<string, string> NameCache = new Dictionary<string, string>();
 
-        // null = nie udało się odczytać listy (wtedy nic nie zmieniamy)
+        // null = the list could not be read (nothing is changed then)
         public static List<MouseDevice> List()
         {
             uint size = (uint)Marshal.SizeOf(typeof(Native.RAWDEV)), count = 0;
@@ -234,13 +234,13 @@ namespace MyszZKlawiatury
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < got; i++)
             {
-                if (devs[i].type != 0) continue;             // 0 = mysz, 1 = klawiatura, 2 = inne HID
+                if (devs[i].type != 0) continue;             // 0 = mouse, 1 = keyboard, 2 = other HID
                 uint len = 1024;
                 StringBuilder sb = new StringBuilder(1024);
                 if (Native.GetRawInputDeviceInfo(devs[i].handle, 0x20000007, sb, ref len) <= 0) continue;
                 string path = sb.ToString();
                 string upper = path.ToUpperInvariant();
-                if (upper.Contains("ROOT#")) continue;       // wirtualna mysz systemu (np. pulpit zdalny)
+                if (upper.Contains("ROOT#")) continue;       // virtual system mouse (e.g. Remote Desktop)
                 string[] p = path.Split('#');
                 string id = p.Length >= 2 ? p[0] + "#" + p[1] : path;
                 if (!seen.Add(id)) continue;
@@ -277,26 +277,26 @@ namespace MyszZKlawiatury
                         if (d != null) name = d.Substring(d.LastIndexOf(';') + 1);
                     }
                 }
-                catch (Exception) { }                         // sama nazwa do wyświetlenia, nie jest krytyczna
+                catch (Exception) { }                         // display name only, not critical
             }
-            if (name == "") name = "Mysz";
+            if (name == "") name = "Mouse";
             if (parts.Length >= 2) name += "   [" + parts[1] + "]";
             NameCache[path] = name;
             return name;
         }
     }
 
-    // ---------------------------------------------------------------- silnik: klawiatura -> mysz
+    // ---------------------------------------------------------------- engine: keyboard -> mouse
     class Engine : IDisposable
     {
         readonly Settings cfg;
-        readonly Native.HookProc proc;               // referencja, żeby GC nie usunął delegata
+        readonly Native.HookProc proc;               // keeps the delegate alive for the GC
         readonly IntPtr hook;
-        readonly HashSet<int> down = new HashSet<int>();       // fizycznie wciśnięte
-        readonly HashSet<int> swallowed = new HashSet<int>();  // przejęte, więc system ich nie widzi
+        readonly HashSet<int> down = new HashSet<int>();       // physically pressed
+        readonly HashSet<int> swallowed = new HashSet<int>();  // intercepted, so the system never sees them
         readonly HashSet<Act> held = new HashSet<Act>();
         readonly Dictionary<int, Act> heldKey = new Dictionary<int, Act>();
-        readonly Dictionary<Act, uint> pressed = new Dictionary<Act, uint>(); // przycisk -> flaga zwolnienia
+        readonly Dictionary<Act, uint> pressed = new Dictionary<Act, uint>(); // button -> release flag
         readonly Timer timer = new Timer { Interval = 10 };
         readonly Stopwatch clock = Stopwatch.StartNew();
         double last, moveStart, nextScroll, fracX, fracY;
@@ -308,7 +308,7 @@ namespace MyszZKlawiatury
         public bool Active { get; private set; }
         public event Action ToggleRequested;
 
-        // Przechwytywanie klawisza dla okna ustawień: (mody, klawisz); klawisz 0 = anulowano.
+        // Key capture for the settings window: (mods, key); key 0 = cancelled.
         Action<int, int> capture;
         bool captureCombo;
         public Action CaptureNeedsModifier;
@@ -335,7 +335,7 @@ namespace MyszZKlawiatury
 
         static bool IsDown(int vk) { return (Native.GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-        // Prawy Alt (AltGr) celowo się nie liczy: służy do polskich liter.
+        // Right Alt (AltGr) deliberately does not count: it types accented letters.
         static int Mods()
         {
             bool altGr = IsDown(0xA5);
@@ -352,13 +352,13 @@ namespace MyszZKlawiatury
             {
                 Native.KBDLLHOOKSTRUCT k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(l, typeof(Native.KBDLLHOOKSTRUCT));
                 int vk = k.vkCode;
-                if ((vk == 0xA2 || vk == 0xA4) && (k.flags & 1) != 0) vk++;   // flaga "extended" = prawy Ctrl / Alt
+                if ((vk == 0xA2 || vk == 0xA4) && (k.flags & 1) != 0) vk++;   // "extended" flag = right Ctrl / Alt
                 if (Handle(vk, (k.flags & 0x80) == 0)) return new IntPtr(1);
             }
             return Native.CallNextHookEx(hook, code, w, l);
         }
 
-        // true = klawisz przejęty
+        // true = key intercepted
         bool Handle(int vk, bool isDown)
         {
             if (vk == 0xE8) return false;
@@ -374,7 +374,7 @@ namespace MyszZKlawiatury
             if (repeat)
             {
                 Act a;
-                // autopowtarzanie wznawia ruch przerwany zmianą okna
+                // auto-repeat resumes movement stopped by a window change
                 if (heldKey.TryGetValue(vk, out a) && IsMove(a) && Active) StartMove(a);
                 return swallowed.Contains(vk);
             }
@@ -394,7 +394,7 @@ namespace MyszZKlawiatury
             if (vk == cfg.ToggleKey && mods == cfg.ToggleMods)
             {
                 swallowed.Add(vk);
-                // pusty klawisz: bez niego puszczenie Alt/Win otworzyłoby menu
+                // dummy key: without it, releasing Alt/Win would open a menu
                 Native.keybd_event(0xE8, 0, 0, IntPtr.Zero);
                 Native.keybd_event(0xE8, 0, 2, IntPtr.Zero);
                 if (ToggleRequested != null) ToggleRequested();
@@ -405,7 +405,7 @@ namespace MyszZKlawiatury
             foreach (KeyValuePair<Act, int> p in cfg.Keys)
             {
                 if (p.Value != vk) continue;
-                // Ctrl/Alt/Win + klawisz ruchu lub przewijania to skrót systemowy, np. Win+strzałka
+                // Ctrl/Alt/Win + a movement or scroll key is a system shortcut, e.g. Win+Arrow
                 bool click = p.Key >= Act.LeftClick && p.Key <= Act.MiddleClick;
                 if (!click && (mods & (1 | 2 | 8)) != 0) return false;
                 swallowed.Add(vk);
@@ -436,7 +436,7 @@ namespace MyszZKlawiatury
             }
             else
             {
-                bool swap = Native.GetSystemMetrics(23) != 0;  // zamienione przyciski w ustawieniach Windows
+                bool swap = Native.GetSystemMetrics(23) != 0;  // buttons swapped in Windows settings
                 bool left = (a == Act.LeftClick) != swap;
                 uint f = a == Act.MiddleClick ? 0x20u : left ? 0x2u : 0x8u;
                 pressed[a] = f << 1;
@@ -478,9 +478,9 @@ namespace MyszZKlawiatury
             last = now;
 
             Native.POINT p;
-            if (!Native.GetCursorPos(out p)) ReleaseAll();     // ekran blokady lub monit UAC
+            if (!Native.GetCursorPos(out p)) ReleaseAll();     // lock screen or UAC prompt
 
-            // Po zmianie okna puszczenie klawisza mogło do nas nie dotrzeć: zatrzymaj ruch.
+            // After a window change we may have missed the key release: stop moving.
             IntPtr fg = Native.GetForegroundWindow();
             if (fg != foreground)
             {
@@ -516,7 +516,7 @@ namespace MyszZKlawiatury
 
         static void Move(int dx, int dy)
         {
-            // Piksele fizyczne, żeby ruch był równy przy różnym skalowaniu monitorów (Windows 10+).
+            // Physical pixels, so movement is even across monitors with different scaling (Windows 10+).
             IntPtr old = IntPtr.Zero;
             try { old = Native.SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
             try
@@ -539,8 +539,8 @@ namespace MyszZKlawiatury
             Native.SendInput(1, i, Marshal.SizeOf(typeof(Native.INPUT)));
         }
 
-        // Bez żadnej myszy Windows chowa kursor. Włączenie systemowych "Klawiszy myszy" go pokazuje.
-        // Flaga 0x80 jest dobrana tak, żeby klawiatura numeryczna nadal pisała cyfry. Nic nie zapisujemy na stałe.
+        // With no mouse, Windows hides the cursor. Turning on the built-in Mouse Keys shows it.
+        // Flag 0x80 is chosen so the numeric keypad keeps working normally. Nothing is saved permanently.
         public void ForceCursor(bool on)
         {
             uint size = (uint)Marshal.SizeOf(typeof(Native.MOUSEKEYS));
@@ -552,7 +552,7 @@ namespace MyszZKlawiatury
                 {
                     oldMouseKeys = new Native.MOUSEKEYS { cbSize = (int)size };
                     if (!Native.SystemParametersInfo(0x36, size, ref oldMouseKeys, 0)) return;
-                    if ((oldMouseKeys.flags & 1) != 0) return;  // użytkownik sam ma je włączone
+                    if ((oldMouseKeys.flags & 1) != 0) return;  // already enabled by the user
                 }
                 Native.MOUSEKEYS mk = oldMouseKeys;
                 mk.flags = (mk.flags | 1 | 2) & ~0x80;
@@ -575,7 +575,7 @@ namespace MyszZKlawiatury
         }
     }
 
-    // ---------------------------------------------------------------- krótki napis na ekranie
+    // ---------------------------------------------------------------- short on-screen message
     class Overlay : Form
     {
         readonly Timer hide = new Timer { Interval = 1600 };
@@ -611,22 +611,22 @@ namespace MyszZKlawiatury
         }
     }
 
-    // ---------------------------------------------------------------- okno ustawień i logika programu
+    // ---------------------------------------------------------------- settings window and app logic
     class MainForm : Form
     {
         static readonly KeyValuePair<Act, string>[] Rows =
         {
-            new KeyValuePair<Act, string>(Act.Up, "Ruch w górę"),
-            new KeyValuePair<Act, string>(Act.Down, "Ruch w dół"),
-            new KeyValuePair<Act, string>(Act.Left, "Ruch w lewo"),
-            new KeyValuePair<Act, string>(Act.Right, "Ruch w prawo"),
-            new KeyValuePair<Act, string>(Act.LeftClick, "Lewy przycisk"),
-            new KeyValuePair<Act, string>(Act.RightClick, "Prawy przycisk"),
-            new KeyValuePair<Act, string>(Act.MiddleClick, "Środkowy przycisk"),
-            new KeyValuePair<Act, string>(Act.ScrollUp, "Przewijanie w górę"),
-            new KeyValuePair<Act, string>(Act.ScrollDown, "Przewijanie w dół")
+            new KeyValuePair<Act, string>(Act.Up, "Move up"),
+            new KeyValuePair<Act, string>(Act.Down, "Move down"),
+            new KeyValuePair<Act, string>(Act.Left, "Move left"),
+            new KeyValuePair<Act, string>(Act.Right, "Move right"),
+            new KeyValuePair<Act, string>(Act.LeftClick, "Left click"),
+            new KeyValuePair<Act, string>(Act.RightClick, "Right click"),
+            new KeyValuePair<Act, string>(Act.MiddleClick, "Middle click"),
+            new KeyValuePair<Act, string>(Act.ScrollUp, "Scroll up"),
+            new KeyValuePair<Act, string>(Act.ScrollDown, "Scroll down")
         };
-        public static readonly int ShowMsg = Native.RegisterWindowMessage("MyszZKlawiatury.Pokaz");
+        public static readonly int ShowMsg = Native.RegisterWindowMessage("MouseKey.Show");
 
         readonly Settings cfg = Settings.Load();
         readonly Engine engine;
@@ -635,13 +635,13 @@ namespace MyszZKlawiatury
         readonly Icon iconOn = MakeIcon(Color.FromArgb(22, 150, 80)), iconOff = MakeIcon(Color.FromArgb(110, 110, 110));
         readonly Timer poll = new Timer { Interval = 1500 }, debounce = new Timer { Interval = 600 };
         readonly Dictionary<Act, Button> keyButtons = new Dictionary<Act, Button>();
-        readonly Button toggleKeyButton = KeyButton("Włącz / wyłącz tryb myszy");
+        readonly Button toggleKeyButton = KeyButton("Turn mouse mode on / off");
         readonly Button modeButton = new Button { AutoSize = true, Padding = new Padding(8, 3, 8, 3), Anchor = AnchorStyles.Left };
         readonly Label status = new Label { AutoSize = true, Margin = new Padding(3, 0, 3, 6) };
         readonly Label hint = new Label { AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
         readonly CheckedListBox devices = new CheckedListBox { CheckOnClick = true, IntegralHeight = false, Dock = DockStyle.Fill };
         readonly ToolStripMenuItem trayToggle = new ToolStripMenuItem();
-        const string DefaultHint = "Kliknij pole klawisza i naciśnij nowy klawisz. Esc anuluje.";
+        const string DefaultHint = "Click a key field and press the new key. Esc cancels.";
         List<MouseDevice> mice = new List<MouseDevice>();
         string deviceKey;
         bool? present;
@@ -654,11 +654,11 @@ namespace MyszZKlawiatury
             engine.ToggleRequested += delegate { SetMode(!engine.Active, null); };
             engine.CaptureNeedsModifier = delegate
             {
-                hint.Text = "To musi być kombinacja, np. Ctrl + Alt + M (prawy Alt się nie liczy).";
+                hint.Text = "This must be a combination, e.g. Ctrl + Alt + M (Right Alt does not count).";
                 hint.ForeColor = Color.Firebrick;
             };
             BuildUi();
-            IntPtr force = Handle;    // uchwyt potrzebny też wtedy, gdy okno jest ukryte
+            IntPtr force = Handle;    // the handle is needed even while the window is hidden
             GC.KeepAlive(force);
 
             debounce.Tick += delegate { debounce.Stop(); CheckMouse(); };
@@ -682,7 +682,7 @@ namespace MyszZKlawiatury
         void BuildUi()
         {
             SuspendLayout();
-            Text = "Mysz z klawiatury";
+            Text = "MouseKey";
             Font = new Font("Segoe UI", 9f);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -701,11 +701,11 @@ namespace MyszZKlawiatury
             root.Controls.Add(modeButton, 0, 1); root.SetColumnSpan(modeButton, 2);
             modeButton.Click += delegate { SetMode(!engine.Active, null); };
 
-            // lewa kolumna: klawisze
-            GroupBox g1 = new GroupBox { Text = "Klawisze", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(3, 10, 6, 3) };
+            // left column: keys
+            GroupBox g1 = new GroupBox { Text = "Keys", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(3, 10, 6, 3) };
             TableLayoutPanel t = Table(2);
             g1.Controls.Add(t);
-            t.Controls.Add(Lbl("Włącz / wyłącz tryb myszy"), 0, 0);
+            t.Controls.Add(Lbl("Turn mouse mode on / off"), 0, 0);
             t.Controls.Add(toggleKeyButton, 1, 0);
             toggleKeyButton.Click += delegate { StartCapture(toggleKeyButton, null); };
             for (int i = 0; i < Rows.Length; i++)
@@ -717,33 +717,33 @@ namespace MyszZKlawiatury
                 t.Controls.Add(Lbl(Rows[i].Value), 0, i + 1);
                 t.Controls.Add(b, 1, i + 1);
             }
-            Button reset = new Button { Text = "Przywróć domyślne klawisze", AutoSize = true, Margin = new Padding(3, 8, 3, 3) };
+            Button reset = new Button { Text = "Restore default keys", AutoSize = true, Margin = new Padding(3, 8, 3, 3) };
             reset.Click += delegate { EndCapture(); cfg.ResetKeys(); cfg.Save(); RefreshUi(); };
             t.Controls.Add(reset, 0, Rows.Length + 1); t.SetColumnSpan(reset, 2);
             root.Controls.Add(g1, 0, 2);
 
-            // prawa kolumna: reszta
-            GroupBox g2 = new GroupBox { Text = "Działanie", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(6, 10, 3, 3) };
+            // right column: everything else
+            GroupBox g2 = new GroupBox { Text = "Behavior", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(6, 10, 3, 3) };
             TableLayoutPanel r = Table(1);
             g2.Controls.Add(r);
-            CheckBox auto = new CheckBox { Text = "Włączaj sam, gdy nie ma myszy", AutoSize = true, Checked = cfg.Auto };
+            CheckBox auto = new CheckBox { Text = "Turn on automatically when there is no mouse", AutoSize = true, Checked = cfg.Auto };
             auto.CheckedChanged += delegate { cfg.Auto = auto.Checked; cfg.Save(); present = null; CheckMouse(); };
-            CheckBox start = new CheckBox { Text = "Uruchamiaj razem z Windows", AutoSize = true, Checked = Settings.Autostart };
+            CheckBox start = new CheckBox { Text = "Start with Windows", AutoSize = true, Checked = Settings.Autostart };
             start.CheckedChanged += delegate
             {
                 try { Settings.Autostart = start.Checked; }
-                catch (Exception e) { MessageBox.Show(this, "Nie udało się zmienić autostartu: " + e.Message, Text); }
+                catch (Exception e) { MessageBox.Show(this, "Could not change the startup setting: " + e.Message, Text); }
             };
             FlowLayoutPanel sp = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 10) };
-            NumericUpDown speed = new NumericUpDown { Minimum = 1, Maximum = 10, Value = cfg.Speed, Width = 55, AccessibleName = "Szybkość kursora" };
+            NumericUpDown speed = new NumericUpDown { Minimum = 1, Maximum = 10, Value = cfg.Speed, Width = 55, AccessibleName = "Cursor speed" };
             speed.ValueChanged += delegate { cfg.Speed = (int)speed.Value; cfg.Save(); };
-            sp.Controls.Add(new Label { Text = "Szybkość kursora (1-10)", AutoSize = true, Margin = new Padding(3, 6, 6, 0) });
+            sp.Controls.Add(new Label { Text = "Cursor speed (1-10)", AutoSize = true, Margin = new Padding(3, 6, 6, 0) });
             sp.Controls.Add(speed);
             r.Controls.Add(auto); r.Controls.Add(start); r.Controls.Add(sp);
-            r.Controls.Add(new Label { Text = "Te urządzenia liczą się jako mysz.\nOdznacz to, co myszą nie jest lub ma być pomijane:", AutoSize = true, Margin = new Padding(3, 0, 3, 4) });
+            r.Controls.Add(new Label { Text = "Ticked devices count as a mouse.\nUntick anything that is not one or should be ignored:", AutoSize = true, Margin = new Padding(3, 0, 3, 4) });
             devices.MinimumSize = new Size(330, 120);
             devices.HorizontalScrollbar = true;
-            devices.AccessibleName = "Wykryte myszy";
+            devices.AccessibleName = "Detected mice";
             devices.ItemCheck += DeviceChecked;
             r.Controls.Add(devices);
             r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle());
@@ -754,9 +754,9 @@ namespace MyszZKlawiatury
             root.Controls.Add(hint, 0, 3); root.SetColumnSpan(hint, 2);
 
             FlowLayoutPanel bottom = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            Button exit = new Button { Text = "Zakończ program", AutoSize = true };
+            Button exit = new Button { Text = "Quit", AutoSize = true };
             exit.Click += delegate { Exit(); };
-            Button hide = new Button { Text = "Ukryj okno (działa w tle)", AutoSize = true };
+            Button hide = new Button { Text = "Hide window (keeps running)", AutoSize = true };
             hide.Click += delegate { Close(); };
             bottom.Controls.Add(exit); bottom.Controls.Add(hide);
             root.Controls.Add(bottom, 0, 4); root.SetColumnSpan(bottom, 2);
@@ -764,9 +764,9 @@ namespace MyszZKlawiatury
             ContextMenuStrip menu = new ContextMenuStrip();
             trayToggle.Click += delegate { SetMode(!engine.Active, null); };
             menu.Items.Add(trayToggle);
-            menu.Items.Add("Ustawienia", null, delegate { ShowWindow(); });
+            menu.Items.Add("Settings", null, delegate { ShowWindow(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Zakończ", null, delegate { Exit(); });
+            menu.Items.Add("Quit", null, delegate { Exit(); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { ShowWindow(); };
             ResumeLayout(true);
@@ -789,14 +789,14 @@ namespace MyszZKlawiatury
             }
         }
 
-        // ---- przypisywanie klawiszy
+        // ---- key assignment
         void StartCapture(Button b, Act? a)
         {
             EndCapture();
-            b.Text = a == null ? "Naciśnij kombinację..." : "Naciśnij klawisz...";
+            b.Text = a == null ? "Press a combination..." : "Press a key...";
             engine.Capture(a == null, delegate(int mods, int vk)
             {
-                // wywoływane z hooka klawiatury, więc właściwą pracę robimy chwilę później
+                // called from the keyboard hook, so the real work is deferred
                 BeginInvoke((MethodInvoker)delegate { Captured(a, mods, vk); });
             });
         }
@@ -815,7 +815,7 @@ namespace MyszZKlawiatury
                         if (row.Key != a.Value && cfg.Keys[row.Key] == vk)
                         {
                             cfg.Keys[row.Key] = 0;
-                            note = KeyNames.Get(vk) + " był już używany. Bez klawisza zostało: " + row.Value + ".";
+                            note = KeyNames.Get(vk) + " was already in use. Now without a key: " + row.Value + ".";
                         }
                     cfg.Keys[a.Value] = vk;
                 }
@@ -835,23 +835,23 @@ namespace MyszZKlawiatury
             hint.Text = DefaultHint;
             hint.ForeColor = SystemColors.ControlText;
             bool on = engine.Active;
-            status.Text = (on ? "Tryb myszy: WŁĄCZONY" : "Tryb myszy: wyłączony") + "   |   " +
-                          (present == false ? "Nie wykryto myszy" : "Mysz podłączona");
+            status.Text = (on ? "Mouse mode: ON" : "Mouse mode: off") + "   |   " +
+                          (present == false ? "No mouse detected" : "Mouse connected");
             status.ForeColor = on ? Color.FromArgb(16, 120, 62) : SystemColors.ControlText;
-            modeButton.Text = (on ? "Wyłącz tryb myszy" : "Włącz tryb myszy") + "  (" + combo + ")";
+            modeButton.Text = (on ? "Turn mouse mode off" : "Turn mouse mode on") + "  (" + combo + ")";
             trayToggle.Text = modeButton.Text;
             tray.Icon = on ? iconOn : iconOff;
             Icon = tray.Icon;
-            tray.Text = on ? "Mysz z klawiatury: włączona" : "Mysz z klawiatury: wyłączona";
+            tray.Text = on ? "MouseKey: on" : "MouseKey: off";
         }
 
-        // ---- tryb i wykrywanie
+        // ---- mode and detection
         void SetMode(bool on, string reason)
         {
             if (engine.Active == on) return;
             engine.SetActive(on);
             RefreshUi();
-            overlay.Popup((reason == null ? "" : reason + "\n") + (on ? "Tryb myszy włączony" : "Tryb myszy wyłączony") +
+            overlay.Popup((reason == null ? "" : reason + "\n") + (on ? "Mouse mode on" : "Mouse mode off") +
                           "  (" + KeyNames.Combo(cfg.ToggleMods, cfg.ToggleKey) + ")");
         }
 
@@ -877,9 +877,9 @@ namespace MyszZKlawiatury
             if (present == any) return;
             bool first = present == null;
             present = any;
-            // Reagujemy tylko na zmianę, więc ręczne przełączenie działa aż do następnej zmiany.
-            if (cfg.Auto && !any) SetMode(true, "Nie wykryto myszy");
-            else if (cfg.Auto && !first) SetMode(false, "Mysz podłączona");
+            // React only to changes, so a manual switch lasts until the next change.
+            if (cfg.Auto && !any) SetMode(true, "No mouse detected");
+            else if (cfg.Auto && !first) SetMode(false, "Mouse connected");
             RefreshUi();
         }
 
@@ -893,7 +893,7 @@ namespace MyszZKlawiatury
             BeginInvoke((MethodInvoker)CheckMouse);
         }
 
-        // ---- okno
+        // ---- window
         void ShowWindow()
         {
             startHidden = false;
@@ -922,7 +922,7 @@ namespace MyszZKlawiatury
                 if (!trayTipShown)
                 {
                     trayTipShown = true;
-                    tray.ShowBalloonTip(4000, "Mysz z klawiatury", "Program działa dalej w tle. Uruchom go ponownie, aby otworzyć ustawienia.", ToolTipIcon.Info);
+                    tray.ShowBalloonTip(4000, "MouseKey", "Still running in the background. Start it again to open the settings.", ToolTipIcon.Info);
                 }
             }
             base.OnFormClosing(e);
@@ -939,13 +939,13 @@ namespace MyszZKlawiatury
         static void Main(string[] args)
         {
             bool first;
-            using (Mutex mutex = new Mutex(true, "MyszZKlawiatury.Jedna", out first))
+            using (Mutex mutex = new Mutex(true, "MouseKey.SingleInstance", out first))
             {
                 if (!first) { Native.PostMessage(new IntPtr(0xFFFF), MainForm.ShowMsg, IntPtr.Zero, IntPtr.Zero); return; }
                 Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                MainForm f = new MainForm(Array.IndexOf(args, "--zasobnik") >= 0);
+                MainForm f = new MainForm(Array.IndexOf(args, "--tray") >= 0);
                 try { Application.Run(f); }
                 finally { f.Cleanup(); }
                 GC.KeepAlive(mutex);
