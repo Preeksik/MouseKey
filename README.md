@@ -11,6 +11,7 @@ It is a small Windows app in a single `.exe`, with no installation and no depend
 - Left, right and middle click, dragging and scrolling
 - Every key can be reassigned in the settings window
 - Skips keyboards that report themselves as a mouse, which many gaming keyboards do
+- Quits when a game from your list is running (see the warning below)
 - Can start with Windows and runs in the system tray
 
 ## Getting started
@@ -20,6 +21,17 @@ It is a small Windows app in a single `.exe`, with no installation and no depend
 3. Unplug your mouse, or press `Ctrl + Alt + M`.
 
 The app is not code-signed and it uses a keyboard hook, so Windows or your antivirus may show a warning. You can build it yourself from source instead (see below).
+
+## Warning: online games and anti-cheat
+
+**Quit MouseKey before playing online games with anti-cheat.** MouseKey is not a cheat and does not touch game files or memory, but it uses a global keyboard hook and sends simulated mouse input. Anti-cheat software may treat that as a macro tool, block the game or penalize your account.
+
+- Turning mouse mode off or hiding the window is not enough, because the app keeps running. Use **Quit**.
+- By default, MouseKey quits when it detects a game from its list, and it does not start while one is running. You can edit the list in the settings window.
+- This is a safety net, not a guarantee. The list does not cover every game, and a game is only detected after it has started, usually within two seconds. An anti-cheat service may already be running by then.
+- MouseKey does not restart by itself when you close the game.
+
+MouseKey does not try to hide from anti-cheat software and never will. You use it alongside games at your own risk.
 
 ## Default keys
 
@@ -62,7 +74,7 @@ This creates `MouseKey.exe` in the same folder.
 
 ## Privacy
 
-MouseKey reads key presses only to act on the keys you assigned. It does not log them, and it makes no network connections. Settings are stored in `%APPDATA%\MouseKey\settings.ini`.
+MouseKey reads key presses only to act on the keys you assigned. It does not log them. It checks the names of running programs only to find games from your list, and it makes no network connections. Settings are stored in `%APPDATA%\MouseKey\settings.ini`.
 
 ## Roadmap
 

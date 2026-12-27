@@ -15,7 +15,7 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyTitle("MouseKey")]
 [assembly: AssemblyProduct("MouseKey")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace MouseKey
 {
@@ -103,7 +103,8 @@ namespace MouseKey
     {
         public Dictionary<Act, int> Keys = new Dictionary<Act, int>();
         public int ToggleMods, ToggleKey, Speed;   // mods: 1 Ctrl, 2 Alt, 4 Shift, 8 Win
-        public bool Auto;
+        public bool Auto, QuitForGames;
+        public List<string> Games = new List<string>(GameGuard.Defaults);
         // user's choices in the device list: unticked / ticked by hand
         public HashSet<string> Ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Accepted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -126,7 +127,7 @@ namespace MouseKey
             }
         }
 
-        public Settings() { ResetKeys(); Speed = 5; Auto = true; }
+        public Settings() { ResetKeys(); Speed = 5; Auto = true; QuitForGames = true; }
 
         public void ResetKeys()
         {
@@ -151,12 +152,15 @@ namespace MouseKey
                     string k = line.Substring(0, eq), v = line.Substring(eq + 1);
                     if (k == "Ignored") { s.Ignored.Add(v); continue; }
                     if (k == "Accepted") { s.Accepted.Add(v); continue; }
+                    if (k == "Game") { s.Games.Add(v); continue; }
                     int n; Act a;
                     if (!int.TryParse(v, out n)) continue;
                     if (k == "ToggleMods") { if ((n & 15) != 0) s.ToggleMods = n & 15; }
                     else if (k == "ToggleKey") { if (n > 0 && n < 255) s.ToggleKey = n; }
                     else if (k == "Speed") s.Speed = Math.Max(1, Math.Min(10, n));
                     else if (k == "Auto") s.Auto = n != 0;
+                    else if (k == "QuitForGames") s.QuitForGames = n != 0;
+                    else if (k == "GameListSaved") s.Games.Clear();   // the saved list replaces the defaults
                     else if (Enum.TryParse(k, out a) && Enum.IsDefined(typeof(Act), a) && n >= 0 && n < 255) s.Keys[a] = n;
                 }
             }
@@ -171,6 +175,9 @@ namespace MouseKey
             l.Add("ToggleMods=" + ToggleMods); l.Add("ToggleKey=" + ToggleKey);
             l.Add("Speed=" + Speed); l.Add("Auto=" + (Auto ? 1 : 0));
             foreach (KeyValuePair<Act, int> p in Keys) l.Add(p.Key + "=" + p.Value);
+            l.Add("QuitForGames=" + (QuitForGames ? 1 : 0));
+            l.Add("GameListSaved=1");
+            foreach (string g in Games) l.Add("Game=" + g);
             foreach (string i in Ignored) l.Add("Ignored=" + i);
             foreach (string i in Accepted) l.Add("Accepted=" + i);
             try
@@ -195,6 +202,99 @@ namespace MouseKey
                     if (value) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --tray");
                     else k.DeleteValue(RunName, false);
                 }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- games with anti-cheat
+    // MouseKey does not hide from anti-cheat software. It gets out of the way: it quits when a listed game runs.
+    static class GameGuard
+    {
+        public static readonly string[] Defaults =
+        {
+            "cs2", "VALORANT", "VALORANT-Win64-Shipping", "LeagueClient", "League of Legends",
+            "FortniteClient-Win64-Shipping", "r5apex", "r5apex_dx12", "RainbowSix", "RainbowSix_Vulkan",
+            "TslGame", "EscapeFromTarkov", "RustClient", "Overwatch", "cod", "destiny2"
+        };
+
+        // Accepts "game", "game.exe" or a full path.
+        public static string Clean(string line)
+        {
+            string n = line.Trim().Trim('"');
+            n = n.Substring(n.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+            if (n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) n = n.Substring(0, n.Length - 4);
+            return n.Trim();
+        }
+
+        // Name of a running game from the list, or null.
+        public static string FindRunning(Settings cfg)
+        {
+            if (!cfg.QuitForGames || cfg.Games.Count == 0) return null;
+            HashSet<string> games = new HashSet<string>(cfg.Games, StringComparer.OrdinalIgnoreCase);
+            string found = null;
+            foreach (Process p in Process.GetProcesses())
+            {
+                try { if (found == null && games.Contains(p.ProcessName)) found = p.ProcessName; }
+                catch (InvalidOperationException) { }         // the process has just exited
+                finally { p.Dispose(); }
+            }
+            return found;
+        }
+    }
+
+    class GameListForm : Form
+    {
+        readonly TextBox box = new TextBox { Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, Width = 340, Height = 260, AccessibleName = "Game list" };
+
+        public GameListForm(IEnumerable<string> games)
+        {
+            SuspendLayout();
+            Text = "Games";
+            Font = new Font("Segoe UI", 9f);
+            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(12);
+
+            FlowLayoutPanel f = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
+            f.Controls.Add(new Label { Text = "One program name per line, e.g. cs2.exe.\nYou can find the name in Task Manager, on the Details tab.", AutoSize = true, Margin = new Padding(3, 0, 3, 6) });
+            f.Controls.Add(box);
+            FlowLayoutPanel b = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 6, 0, 0) };
+            Button ok = new Button { Text = "Save", DialogResult = DialogResult.OK, AutoSize = true };
+            Button cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
+            Button defaults = new Button { Text = "Restore default list", AutoSize = true };
+            defaults.Click += delegate { Fill(GameGuard.Defaults); };
+            b.Controls.Add(ok); b.Controls.Add(cancel); b.Controls.Add(defaults);
+            f.Controls.Add(b);
+            Controls.Add(f);
+            CancelButton = cancel;
+            ResumeLayout(true);
+            Fill(games);
+        }
+
+        void Fill(IEnumerable<string> games)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (string g in games) sb.Append(g).Append(".exe\r\n");
+            box.Text = sb.ToString();
+            box.Select(0, 0);
+        }
+
+        public List<string> Games
+        {
+            get
+            {
+                List<string> l = new List<string>();
+                foreach (string line in box.Lines)
+                {
+                    string n = GameGuard.Clean(line);
+                    if (n != "" && !n.Equals("MouseKey", StringComparison.OrdinalIgnoreCase) && !l.Contains(n)) l.Add(n);
+                }
+                return l;
             }
         }
     }
@@ -645,7 +745,7 @@ namespace MouseKey
         List<MouseDevice> mice = new List<MouseDevice>();
         string deviceKey;
         bool? present;
-        bool startHidden, exiting, fillingList, trayTipShown;
+        bool startHidden, exiting, fillingList, trayTipShown, leaving;
 
         public MainForm(bool hidden)
         {
@@ -662,7 +762,7 @@ namespace MouseKey
             GC.KeepAlive(force);
 
             debounce.Tick += delegate { debounce.Stop(); CheckMouse(); };
-            poll.Tick += delegate { CheckMouse(); if (engine.Active) engine.ForceCursor(true); };
+            poll.Tick += delegate { if (CheckGames()) return; CheckMouse(); if (engine.Active) engine.ForceCursor(true); };
             CheckMouse();
             poll.Start();
         }
@@ -734,12 +834,22 @@ namespace MouseKey
                 try { Settings.Autostart = start.Checked; }
                 catch (Exception e) { MessageBox.Show(this, "Could not change the startup setting: " + e.Message, Text); }
             };
+            CheckBox games = new CheckBox { Text = "Quit when a listed game is running", AutoSize = true, Checked = cfg.QuitForGames, Margin = new Padding(3, 5, 3, 3) };
+            games.CheckedChanged += delegate { cfg.QuitForGames = games.Checked; cfg.Save(); };
+            Button editGames = new Button { Text = "Edit list...", AutoSize = true, AccessibleName = "Edit game list" };
+            editGames.Click += delegate
+            {
+                using (GameListForm g = new GameListForm(cfg.Games))
+                    if (g.ShowDialog(this) == DialogResult.OK) { cfg.Games = g.Games; cfg.Save(); }
+            };
+            FlowLayoutPanel gp = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
+            gp.Controls.Add(games); gp.Controls.Add(editGames);
             FlowLayoutPanel sp = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 10) };
             NumericUpDown speed = new NumericUpDown { Minimum = 1, Maximum = 10, Value = cfg.Speed, Width = 55, AccessibleName = "Cursor speed" };
             speed.ValueChanged += delegate { cfg.Speed = (int)speed.Value; cfg.Save(); };
             sp.Controls.Add(new Label { Text = "Cursor speed (1-10)", AutoSize = true, Margin = new Padding(3, 6, 6, 0) });
             sp.Controls.Add(speed);
-            r.Controls.Add(auto); r.Controls.Add(start); r.Controls.Add(sp);
+            r.Controls.Add(auto); r.Controls.Add(start); r.Controls.Add(gp); r.Controls.Add(sp);
             r.Controls.Add(new Label { Text = "Ticked devices count as a mouse.\nUntick anything that is not one or should be ignored:", AutoSize = true, Margin = new Padding(3, 0, 3, 4) });
             devices.MinimumSize = new Size(330, 120);
             devices.HorizontalScrollbar = true;
@@ -747,7 +857,7 @@ namespace MouseKey
             devices.ItemCheck += DeviceChecked;
             r.Controls.Add(devices);
             r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle());
-            r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle()); r.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.Controls.Add(g2, 1, 2);
 
             hint.Text = DefaultHint;
@@ -848,15 +958,35 @@ namespace MouseKey
         // ---- mode and detection
         void SetMode(bool on, string reason)
         {
-            if (engine.Active == on) return;
+            if (leaving || engine.Active == on) return;
             engine.SetActive(on);
             RefreshUi();
             overlay.Popup((reason == null ? "" : reason + "\n") + (on ? "Mouse mode on" : "Mouse mode off") +
                           "  (" + KeyNames.Combo(cfg.ToggleMods, cfg.ToggleKey) + ")");
         }
 
+        // The keyboard hook is removed at once; the app itself closes after showing the reason.
+        bool CheckGames()
+        {
+            if (leaving) return true;
+            string game = GameGuard.FindRunning(cfg);
+            if (game == null) return false;
+            leaving = true;
+            poll.Stop();
+            debounce.Stop();
+            engine.Dispose();
+            foreach (Form f in OwnedForms) f.Close();
+            Hide();
+            overlay.Popup(game + " is running, so MouseKey is closing");
+            Timer t = new Timer { Interval = 1700 };
+            t.Tick += delegate { t.Stop(); Exit(); };
+            t.Start();
+            return true;
+        }
+
         void CheckMouse()
         {
+            if (leaving) return;
             List<MouseDevice> now = MouseDetector.List();
             if (now == null) return;
             mice = now;
@@ -896,6 +1026,7 @@ namespace MouseKey
         // ---- window
         void ShowWindow()
         {
+            if (leaving) return;
             startHidden = false;
             Show();
             WindowState = FormWindowState.Normal;
@@ -945,7 +1076,14 @@ namespace MouseKey
                 Native.SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                MainForm f = new MainForm(Array.IndexOf(args, "--tray") >= 0);
+                bool hidden = Array.IndexOf(args, "--tray") >= 0;
+                string game = GameGuard.FindRunning(Settings.Load());   // checked before the keyboard hook exists
+                if (game != null)
+                {
+                    if (!hidden) MessageBox.Show(game + " is on your game list and is running, so MouseKey will not start.", "MouseKey");
+                    return;
+                }
+                MainForm f = new MainForm(hidden);
                 try { Application.Run(f); }
                 finally { f.Cleanup(); }
                 GC.KeepAlive(mutex);
