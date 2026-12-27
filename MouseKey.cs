@@ -1,5 +1,4 @@
-﻿// MouseKey - control the mouse from the keyboard, enabled automatically when no mouse is connected.
-// Sticks to C# 5 / .NET Framework 4.x so the compiler built into Windows can build it (build.bat).
+﻿// Sticks to C# 5 / .NET Framework 4.x so the compiler built into Windows can build it (build.bat).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -66,7 +65,6 @@ namespace MouseKey
         [DllImport("hid.dll")] public static extern bool HidD_GetProductString(IntPtr h, byte[] buf, int len);
     }
 
-    // ---------------------------------------------------------------- key names
     static class KeyNames
     {
         static readonly Dictionary<int, string> Names = new Dictionary<int, string>
@@ -98,7 +96,6 @@ namespace MouseKey
         }
     }
 
-    // ---------------------------------------------------------------- settings
     class Settings
     {
         public Dictionary<Act, int> Keys = new Dictionary<Act, int>();
@@ -206,8 +203,6 @@ namespace MouseKey
         }
     }
 
-    // ---------------------------------------------------------------- games with anti-cheat
-    // MouseKey does not hide from anti-cheat software. It gets out of the way: it quits when a listed game runs.
     static class GameGuard
     {
         public static readonly string[] Defaults =
@@ -217,7 +212,6 @@ namespace MouseKey
             "TslGame", "EscapeFromTarkov", "RustClient", "Overwatch", "cod", "destiny2"
         };
 
-        // Accepts "game", "game.exe" or a full path.
         public static string Clean(string line)
         {
             string n = line.Trim().Trim('"');
@@ -226,7 +220,6 @@ namespace MouseKey
             return n.Trim();
         }
 
-        // Name of a running game from the list, or null.
         public static string FindRunning(Settings cfg)
         {
             if (!cfg.QuitForGames || cfg.Games.Count == 0) return null;
@@ -299,12 +292,10 @@ namespace MouseKey
         }
     }
 
-    // ---------------------------------------------------------------- mouse detection
     class MouseDevice
     {
         public string Id, Name;
 
-        // Gaming keyboards often also register as a mouse. We recognize them by name.
         public bool LooksLikeKeyboard
         {
             get
@@ -320,7 +311,6 @@ namespace MouseKey
     {
         static readonly Dictionary<string, string> NameCache = new Dictionary<string, string>();
 
-        // null = the list could not be read (nothing is changed then)
         public static List<MouseDevice> List()
         {
             uint size = (uint)Marshal.SizeOf(typeof(Native.RAWDEV)), count = 0;
@@ -334,7 +324,7 @@ namespace MouseKey
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < got; i++)
             {
-                if (devs[i].type != 0) continue;             // 0 = mouse, 1 = keyboard, 2 = other HID
+                if (devs[i].type != 0) continue;             
                 uint len = 1024;
                 StringBuilder sb = new StringBuilder(1024);
                 if (Native.GetRawInputDeviceInfo(devs[i].handle, 0x20000007, sb, ref len) <= 0) continue;
@@ -377,7 +367,7 @@ namespace MouseKey
                         if (d != null) name = d.Substring(d.LastIndexOf(';') + 1);
                     }
                 }
-                catch (Exception) { }                         // display name only, not critical
+                catch (Exception) { }                         
             }
             if (name == "") name = "Mouse";
             if (parts.Length >= 2) name += "   [" + parts[1] + "]";
@@ -386,17 +376,16 @@ namespace MouseKey
         }
     }
 
-    // ---------------------------------------------------------------- engine: keyboard -> mouse
     class Engine : IDisposable
     {
         readonly Settings cfg;
-        readonly Native.HookProc proc;               // keeps the delegate alive for the GC
+        readonly Native.HookProc proc;               
         readonly IntPtr hook;
-        readonly HashSet<int> down = new HashSet<int>();       // physically pressed
-        readonly HashSet<int> swallowed = new HashSet<int>();  // intercepted, so the system never sees them
+        readonly HashSet<int> down = new HashSet<int>();       
+        readonly HashSet<int> swallowed = new HashSet<int>();  
         readonly HashSet<Act> held = new HashSet<Act>();
         readonly Dictionary<int, Act> heldKey = new Dictionary<int, Act>();
-        readonly Dictionary<Act, uint> pressed = new Dictionary<Act, uint>(); // button -> release flag
+        readonly Dictionary<Act, uint> pressed = new Dictionary<Act, uint>(); 
         readonly Timer timer = new Timer { Interval = 10 };
         readonly Stopwatch clock = Stopwatch.StartNew();
         double last, moveStart, nextScroll, fracX, fracY;
@@ -408,7 +397,6 @@ namespace MouseKey
         public bool Active { get; private set; }
         public event Action ToggleRequested;
 
-        // Key capture for the settings window: (mods, key); key 0 = cancelled.
         Action<int, int> capture;
         bool captureCombo;
         public Action CaptureNeedsModifier;
@@ -435,7 +423,6 @@ namespace MouseKey
 
         static bool IsDown(int vk) { return (Native.GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-        // Right Alt (AltGr) deliberately does not count: it types accented letters.
         static int Mods()
         {
             bool altGr = IsDown(0xA5);
